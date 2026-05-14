@@ -1,0 +1,312 @@
+DPE編集・ビルド環境 引き継ぎ書
+作成日: 2026-04-30
+
+対象フォルダ
+----------
+C:\Users\catso\Desktop\NeoDark-DPE-main
+
+
+1. 現在の目的
+----------
+NeoDark-DPE / DPE-JP をWindows環境でビルドし、ポケモン追加作業をGUIで補助できるようにした。
+
+手作業で編集していた以下のファイル群を、GUIから読み込み・編集・保存できるようにしている。
+
+- include/species.h
+- include/pokedex.h
+- include/sprite_data.h
+- src/Base_Stats.c
+- src/Front_Pic_Table.c
+- src/Back_Pic_Table.c
+- src/Palette_Table.c
+- src/Shiny_Palette_Table.c
+- src/Icon_Table.c
+- src/Pokedex_Data_Table.c
+- src/Species_To_Pokdex_Table.c
+- strings/Pokedex_Data.string
+- strings/Pokemon_Name_Table.string
+- graphics/frontspr
+- graphics/backspr
+- graphics/pokeicon
+
+
+2. 追加・変更した主なファイル
+----------
+DPE_Tool\DPE_Tool_UI.hta
+  起動用の簡易HTMLアプリ。
+  ダブルクリックで起動し、ビルド、環境確認、ポケモン編集ツールなどを呼び出す。
+
+DPE_Tool\DPE_UI_Run.bat
+  UIから呼び出される実行用バッチ。
+  Python検出、DPEビルド、data_extractor、編集ツール起動を担当する。
+
+DPE_Tool/dpe_species_tool.py
+  ポケモン編集GUI本体。
+  ポケモンコードをスピンボックスで切り替え、既存データ表示、未登録IDの入力、保存を行う。
+
+DPE_Tool/ability_names_ja.tsv
+  特性名の日本語併記用変換表。
+  表示は「しんりょく [OVERGROW]」のようになり、保存時は英語定数へ戻す。
+
+DPE_Tool\DPE_TOOL_README.md
+  他PC共有向けのPython検出・配置説明。
+
+DPE_Tool\DPE_TOOL_HANDOVER.txt
+  この引き継ぎ書。
+
+
+3. 起動方法
+----------
+通常は以下をダブルクリックする。
+
+DPE_Tool\DPE_Tool_UI.hta
+
+表示されるボタン:
+
+- DPEをビルドして test.gba を作成
+- 環境確認
+- ポケモン追加ツール
+- Python 3.7 コマンドプロンプト
+- DPEフォルダを開く
+- data_extractor.py を実行
+
+「ポケモン追加ツール」は実際には追加だけでなく、既存ポケモンの表示・編集も行う。
+
+
+4. Python環境
+----------
+DPE本体のビルドは Python 3.7.x 推奨。
+
+以前は以下の個人PC固定パスに依存していた。
+
+C:\Users\catso\Python376
+
+現在は共有しやすいように、DPE_UI_Run.bat が以下の順で python.exe を探す。
+
+1. 環境変数 DPE_PYTHON
+2. DPE_Toolフォルダ直下の python37\python.exe
+3. DPE_Toolフォルダ直下の .python37\python.exe
+4. よくあるインストール先
+5. PATH上の python
+
+チーム共有時の推奨配置:
+
+NeoDark-DPE-main\
+  DPE_Tool\
+    python37\
+      python.exe
+    DPE_Tool_UI.hta
+    DPE_UI_Run.bat
+
+または、各PCで以下のように環境変数を設定する。
+
+setx DPE_PYTHON "C:\Path\To\Python37\python.exe"
+
+
+5. devkitPro環境
+----------
+このPCでは devkitPro は以下に入っている。
+
+C:\devkitPro
+
+DPEビルドには少なくとも以下がPATHに必要。
+
+C:\devkitPro\devkitARM\bin
+
+環境確認ボタンで以下が表示されれば基本OK。
+
+- Python 3.7.x
+- arm-none-eabi-gcc.exe
+- BPRJ0.gba
+- scripts\make.py
+
+
+6. ROMとビルド
+----------
+元ROMはDPEフォルダ直下に置く。
+
+BPRJ0.gba
+
+ビルド成功時に以下が生成される。
+
+test.gba
+offsets.ini
+build\
+
+test.gba がDPE適用後ROM。
+BPRJ0.gba は直接上書きされない。
+
+
+7. OFFSET_TO_PUTの注意
+----------
+一度、OFFSET_TO_PUT が 0x3200000 になっていたため、test.gba が約60MBになった。
+これはGBA ROMとして不適切。
+
+現在は以下へ戻している。
+
+scripts/make.py
+  OFFSET_TO_PUT = 0x1600000
+
+ビルド時に scripts/insert.py と linker.ld も make.py に合わせて更新される。
+
+現在の正常サイズ目安:
+
+test.gba 約31.3MiB
+
+
+8. 中間生成物に関する注意
+----------
+初回ビルド時に途中生成ファイルが壊れた状態で残り、iconsprites.s の内容不足によりリンクエラーが発生した。
+
+対処として、以下を退避して再生成した。
+
+build\
+assembly\generated\
+
+退避先例:
+
+_build_backup_20260429_180524
+
+同様に「undefined reference to gIconSprite...」が大量に出る場合は、壊れた中間生成物が残っている可能性がある。
+
+
+9. ポケモン編集ツールの主な機能
+----------
+DPE_Tool/dpe_species_tool.py の機能:
+
+- ポケモンコードをスピンボックスで上下変更
+- コード変更時に自動で該当IDを読み込み
+- 既存IDなら各ファイルから情報を読み込み表示
+- 未登録IDなら入力欄に薄い灰色の入力例を表示
+- 保存時、薄い灰色の入力例は実データとして扱わない
+- タイプ、性別、成長、タマゴ、特性などはプルダウン
+- 表示は日本語併記、保存時は英語定数へ戻す
+- PNG画像を個別表示
+- front/back/icon の3画像を1つのサブウィンドウでまとめて表示
+- 表示中IDを保存
+- 保存前に _species_tool_backups へバックアップ作成
+
+
+10. 日本語併記の仕様
+----------
+タイプ例:
+
+どく [POISON]
+
+特性例:
+
+しんりょく [OVERGROW]
+どくくぐつ [POISONPUPPETEER]
+
+保存時は角括弧内の英語定数を使う。
+
+ABILITY_OVERGROW
+ABILITY_POISONPUPPETEER
+
+特性名は以下の外部TSVで管理している。
+
+DPE_Tool/ability_names_ja.tsv
+
+独自特性を増やした場合は、このTSVへ以下の形式で追記する。
+
+ENGLISH_CONSTANT<TAB>日本語名
+
+例:
+
+MY_NEW_ABILITY	あたらしいとくせい
+
+
+11. 未登録ID保存時の挙動
+----------
+未登録IDを選んで保存すると、該当IDの定義を各ファイルへ追加する。
+
+species.h / pokedex.h は番号順の位置へ追記するようにしている。
+
+NUM_SPECIES と FINAL_DEX_ENTRY は、保存対象IDではなく、ファイル内の最大番号を指すよう補正する。
+途中番号を追加しても、末尾定義が壊れないようにした。
+
+
+12. PNG画像の命名規則
+----------
+画像番号と画像名サフィックスから以下の名前を作る。
+
+front:
+graphics/frontspr/gFrontSprite{画像番号}{画像名サフィックス}.png
+
+back:
+graphics/backspr/gBackShinySprite{画像番号}{画像名サフィックス}.png
+
+icon:
+graphics/pokeicon/gIconSprite{画像番号}{画像名サフィックス}.png
+
+例:
+
+gFrontSprite1402ExampleMon.png
+gBackShinySprite1402ExampleMon.png
+gIconSprite1402ExampleMon.png
+
+
+13. バックアップ
+----------
+編集ツールで保存すると、対象ファイルのバックアップが以下に作られる。
+
+_species_tool_backups\YYYYMMDD_HHMMSS\
+
+保存処理中にエラーが出た場合は、可能な範囲でバックアップから自動復元する。
+
+
+14. 共有時に一緒に渡すべきもの
+----------
+最低限、以下は同じフォルダ構造で渡す。
+
+- DPE_Tool\DPE_Tool_UI.hta
+- DPE_Tool\DPE_UI_Run.bat
+- DPE_Tool\DPE_TOOL_README.md
+- DPE_Tool\DPE_TOOL_HANDOVER.txt
+- DPE_Tool\dpe_species_tool.py
+- DPE_Tool\ability_names_ja.tsv
+- include\
+- src\
+- strings\
+- graphics\
+- scripts\
+- deps\
+- assembly\
+- audio\
+- BPRJ.ld
+- linker.ld
+- bytereplacement
+- hooks
+- repointall
+- repoints
+- routinepointers
+- functionrewrites
+- special_inserts.asm
+
+ROMファイル BPRJ0.gba は権利上の扱いに注意して、各自で配置する運用が望ましい。
+
+
+15. 既知の注意点
+----------
+species.h には過去作業の名残として //NeoDark 配下に重複した SPECIES_PECHARUNT や SPECIES_ が存在していた。
+編集ツールは最大番号を基準にするため基本動作には影響しないが、将来的にはクリーンアップ推奨。
+
+data_extractor.py は原文手順に由来する機能で、通常のポケモン追加では必須ではない。
+
+HTAはWindows向け。
+macOS/LinuxではDPE_Tool_UI.htaは動かない。
+
+会社・学校PCなどでHTA実行が制限されている場合は、DPE_Tool\DPE_UI_Run.bat から直接起動する。
+
+ポケモン編集ツール直接起動:
+
+DPE_Tool\DPE_UI_Run.bat species
+
+ビルド直接実行:
+
+DPE_Tool\DPE_UI_Run.bat build
+
+環境確認:
+
+DPE_Tool\DPE_UI_Run.bat check
+
